@@ -21,6 +21,43 @@ Use este padrão quando a tela apenas apresenta um registro recebido por parâme
 Para edição e persistência automática, seguir `form-design.md` e
 `form-data-binding.md`.
 
+## Referência e abertura
+
+- Ficha de referência do produto: `plusoftcrm.ticket.forms.details` (pattern
+  `plusoftcrm.ticket.pattern.forms.details`). O HTML é um documento completo
+  (`<html><head>…`) com estilos inline e três imagens embutidas: o logo Plusoft
+  (235×71) no cabeçalho, a faixa de setas (65×27) em **todas** as seções e o
+  ícone de impressão (25×25).
+- A lista de casos do produto (`plusoftcrm.ticket.forms.crm_ticket.crm_case.list`)
+  abre a ficha em **popup**: `window.open('/forms/{form}/{id}?viewmode')`.
+- O form da ficha aponta para a entity principal (`FORMULARIO.ID_OBJETOBD`):
+  assim o id da URL chega ao `beforeRender` como a PK física em `data`.
+- Listas (ex.: follow-ups, manifestações) são `java.util.ArrayList` de `TO`
+  publicadas em `data`; o HTML itera com `{{#data.lista}}…{{/data.lista}}` e usa
+  uma flag booleana com seção invertida (`{{^data.temItens}}`) para o estado
+  vazio.
+- Versão modernizada já validada (mesma paleta, estrutura e imagens, com CSS em
+  classes, cantos arredondados, largura responsiva até 750px e regras de
+  impressão): modelos em `skills/inpaas-form-design/references/ficha-template.html`
+  e `ficha-pattern.js` (Ficha de Atendimento - Legado da RQ02).
+
+## Criação pelo agente
+
+Com pedido do usuário, no módulo ativo do plugin:
+
+1. labels da ficha (título, seções, mensagens) com traduções; executar o refresh
+   do ambiente antes de conferir a tela;
+2. pattern **Form Business Delegate** (tipo 3) por `POST /api/studio/sources`;
+3. form v1 por `POST /api/studio/modules/{id}/forms`; vincular pattern e entity
+   por `POST /api/vs-code/forms/{key}/metadata` (`id_pattern`, `id_objetobd`),
+   reenviando os demais metadados;
+4. HTML completo (Mustache), XML com `<fields/>` vazio e JS neutro (o template
+   padrão do Studio usa `dynaform.onload`, que não existe na ficha avulsa);
+5. publicar: fragmentos **novos** na pasta do form não disparam a publicação
+   automática — usar `POST /__platform/publish?path=forms/{key}/{arquivo}`;
+6. renderizar `/forms/{form}/{id}?viewmode` com um id real e com um id
+   inexistente (estado vazio) e conferir que não restou `{{` nem chave de label.
+
 ## Recursos e limites
 
 - O form e o pattern precisam existir previamente no Studio.

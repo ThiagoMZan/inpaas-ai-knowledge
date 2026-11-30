@@ -1,0 +1,3 @@
+interface:
+  display_name: "inPaaS Form Strategy"
+  short_description: "Extend Person/Case product forms with strategy sections and hooks"

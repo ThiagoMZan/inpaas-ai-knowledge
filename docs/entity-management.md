@@ -7,11 +7,16 @@ editor do kit e pelo endpoint `POST /api/vs-code/entities/publish`.
 
 - Uma entity somente pode ser criada ou publicada quando o usuário solicitar
   explicitamente essa alteração.
+- Nunca publicar sem antes apresentar ao usuário o que será feito e obter sua
+  confirmação explícita (ver [Confirmação antes de publicar](#confirmação-antes-de-publicar)).
 - Usar exclusivamente o módulo ativo selecionado no kit para o workspace e
   ambiente atuais. Nunca inferir o módulo pela chave, pela entity relacionada
   ou pelo assunto da demanda.
-- Antes de criar, consultar a existência da entity. Depois de criar ou alterar,
-  baixar o modelo retornado pelo Studio e validar os metadados persistidos.
+- Toda entity ou atributo novo exige labels com traduções vinculadas ao módulo
+  ativo. Sem elas, a publicação não deve acontecer (ver [Labels](#labels)).
+- Antes de criar, consultar a existência da entity. Depois de publicar, fazer o
+  refresh do ambiente, baixar o modelo retornado pelo Studio e validar os
+  metadados persistidos.
 - Não atualizar tabelas de metadados ou schema por SQL direto. A publicação usa
   o adaptador de domínio da plataforma.
 
@@ -27,12 +32,42 @@ sugestão.
   `CRM_PERSON`, usar `CST_PERSON_LOJA`; para `CRM_CASE`, usar
   `CST_CASE_LOJAS`.
 
+A tabela completa de nomes (tabela, PK, FK, índice, prefixos de coluna, alias e
+labels, inclusive de opções de domínio) fica na seção "Naming" da skill
+`skills/inpaas-entity-management/SKILL.md`, que é a referência normativa e é
+verificada por `entity.js validate`.
+
 Para desenvolvimento de produto, aplicar o prefixo do domínio correspondente,
 como `CRM_`, `MKT_` ou `DATA_`, conforme o padrão do produto afetado. Não usar
 esses prefixos em uma tabela Espec apenas por ela se relacionar a uma entidade
 de produto.
 
-## Modelo local
+## Modelo local e cadeia de publicação
+
+A plataforma trabalha nativamente com o pacote de entity em XML
+(`EntityPackage`). O kit usa um modelo JSON local, mais rico que o XML, que
+também carrega informações como labels. A conversão do JSON para as classes de
+publicação da plataforma é responsabilidade do backend Nashorn; a extensão não
+converte o modelo.
+
+```text
+editor / comando inPaaS: Publish Entity
+  └─ POST /api/vs-code/entities/publish            (proxy local → ambiente)
+       └─ inpaas.studio.vs-code                    (REST)
+            └─ inpaas.studio.vscode.utils.publishEntity()
+                 normaliza o JSON: tipos, PK, audit, FKs (entity/field/fieldRef),
+                 queries (query → sql) e valida IDs de atributos contra o cache
+                 └─ inpaas.devstudio.service.entitymanagement.set()
+                      ├─ inpaas.core.entity.admin.setEntity()
+                      │    └─ patchEntity() → EntityPackage
+                      │         → PackageInstallerBusinessDelegate.installEntityPackage()
+                      └─ não grava labels: o adaptador envia `title` igual à chave
+                 └─ inpaas.devstudio.dao.label.set()  (labels do JSON, com traduções)
+```
+
+Toda correção de contrato entre o JSON e a plataforma deve ser feita em
+`inpaas.studio.vscode.utils`, nunca enviando ao endpoint um payload em formato
+deduzido.
 
 O arquivo local segue o nome:
 
@@ -47,17 +82,13 @@ como `BIGINT`.
 
 ### Ciclo de criação e atualização
 
-O publicador chama `inpaas.core.entity.admin.setEntity(model)`, que transforma
-o modelo em um `EntityPackage` e o instala pelo
-`PackageInstallerBusinessDelegate`. Essa é a única rota de publicação.
-
 - **Criação:** omitir `id`, informar `name`, `module`, a PK e todos os
   atributos iniciais.
 - **Atualização:** baixar a entity primeiro, preservar seu `id` e reenviar a
   lista completa de atributos com a alteração desejada.
-- **Verificação:** uma resposta de sucesso não substitui o download de
-  conferência; validar o modelo efetivamente reconstruído no cache da
-  plataforma.
+- **Verificação:** uma resposta de sucesso não substitui o refresh do ambiente
+  e o download de conferência; validar o modelo efetivamente reconstruído no
+  cache da plataforma.
 
 O campo `attributes` é obrigatório e autoritativo: o `patchEntity()` limpa a
 coleção atual e a recompõe a partir do payload. Portanto, nunca publicar uma
@@ -136,14 +167,17 @@ CST_PERSON_CORPORATEDATA
 └── DS_CORPORATEDATA             VARCHAR(500), opcional
 ```
 
-A FK descreve o vínculo com a pessoa. Caso a unicidade seja uma regra de banco
-obrigatória — uma única linha filha por pessoa, inclusive fora do form — criar
-também um índice único em `ID_PERSON`; não presumir que a FK isolada imponha
-essa cardinalidade.
+A FK descreve o vínculo com a pessoa. Criar um índice **não único** em
+`ID_PERSON` (`INDX_{ENTITY}__ID_PERSON`, `unique: false`). Não usar índice
+único em tabelas 1:1 gravadas pelo save mestre-detalhe da plataforma: quando o
+detalhe chega sem PK, a plataforma insere o novo registro **antes** de excluir o
+anterior, e um índice único rejeita esse insert. A cardinalidade 1:1 é mantida
+pelo próprio fluxo (o registro anterior é excluído ao final do save).
 
 ## Referências: contrato de publicação
 
-O retorno de download do Studio representa uma FK na forma canônica abaixo:
+O retorno de download do Studio representa uma FK na forma canônica abaixo,
+que é a forma mantida no JSON local:
 
 ```json
 {
@@ -155,8 +189,8 @@ O retorno de download do Studio representa uma FK na forma canônica abaixo:
 }
 ```
 
-Contudo, o publicador nativo `inpaas.core.entity.admin.patchEntity()` não lê
-essa representação. Ele espera o contrato de publicação abaixo:
+O publicador nativo `inpaas.core.entity.admin.patchEntity()` não lê essa
+representação. Ele espera o contrato de publicação abaixo:
 
 ```json
 {
@@ -168,23 +202,25 @@ essa representação. Ele espera o contrato de publicação abaixo:
 }
 ```
 
-O adapter `inpaas.studio.vscode.utils.publishEntity()` deve converter a forma
-canônica para essa forma antes de chamar o serviço de entity management. O
-contrato atual de `patchEntity` usa diretamente `reference.entity` para chamar
-`EntityCache.get()` e `reference.field` para localizar o atributo local. Se
-esses valores não existirem, ele falha com `EntityCache.get(null)`.
-
-Para uma nova entity, construir logo o payload com `entity`, `field` e
-`fieldRef`. O adaptador mantém compatibilidade com o modelo canônico salvo pelo
-editor; não usar o retorno de download como payload de publicação sem essa
-normalização.
+A conversão da forma canônica para a de publicação é feita no backend Nashorn,
+por `inpaas.studio.vscode.utils.publishEntity()`, antes de chamar o serviço de
+entity management. Ela aceita as duas formas, exige exatamente um campo local e
+um campo relacionado e rejeita valores conflitantes. O contrato atual de
+`patchEntity` usa diretamente `reference.entity` para chamar
+`EntityCache.get()` e `reference.field` para localizar o atributo local; sem a
+conversão, ele falha com `EntityCache.get(null)`.
 
 ## Índices, queries e triggers
 
 Índices usam `name`, `unique`, `moduleId`, `fields` e `includes`. Cada item de
 `fields` informa `name`, `direction` e, quando necessário, `nullable`; cada
-item de `includes` informa `name`. Para reforçar uma relação 1:1 no banco, o
-índice de `ID_PERSON` precisa de `unique: true`.
+item de `includes` informa `name`. O índice da FK de uma tabela 1:1 gravada
+pelo form é `unique: false` (ver acima).
+
+Remover um índice do JSON não o exclui do banco: a publicação não remove
+índices existentes. Para relaxar uma restrição, manter o índice e alterar a
+propriedade (por exemplo, `unique: true` → `false`); conferir depois em
+`sys.indexes`.
 
 Queries usam `id` quando já existentes, `key`, `sql`, `type`, `finalVersion` e
 `moduleId`. A primeira query com `type: "F"` é tratada como a query de FK pela
@@ -192,10 +228,10 @@ plataforma. Triggers são encaminhadas como objetos da coleção `triggers`.
 
 O `DatabaseEntity` serializado no download expõe o texto SQL como `query`,
 enquanto `inpaas.core.entity.admin.patchEntity()` lê `sql` no payload de
-publicação. O adaptador deve copiar `query` para `sql` e rejeitar uma query com
-key e SQL vazio antes de chamar `setEntity()`. Um download com query sem SQL
-também deve falhar sem sobrescrever o JSON local. Não reconstruir o cache só
-com `EntityCacheLoader.createEntityCache(context, null)` para recuperar uma
+publicação. O adaptador Nashorn copia `query` para `sql` e rejeita uma query
+com key e SQL vazio antes de chamar `setEntity()`. Um download com query sem
+SQL também deve falhar sem sobrescrever o JSON local. Não reconstruir o cache
+só com `EntityCacheLoader.createEntityCache(context, null)` para recuperar uma
 entity: o `OBJETOBD.TX_JSONQUERIES` pode conter apenas keys, e uma reconstrução
 dessas substitui o SQL em memória por `null`.
 
@@ -205,31 +241,99 @@ enviada.
 
 ## Labels
 
-O serviço de entity management usa `title` da entity e `title` de cada atributo
-para criar ou atualizar labels. As chaves são derivadas como
-`label.{entity-em-minúsculas}` e
-`label.{entity-em-minúsculas}.{atributo-em-minúsculas}`. O objeto `labels` do
-arquivo local é usado pelo editor para preservar textos e pendências, mas o
-publicador de domínio decide a gravação a partir desses títulos.
+As labels da entity ficam no JSON local, no objeto `labels`, indexado pela
+chave em minúsculas:
 
-Definir `title` funcional para cada entity e atributo novo. Não criar labels
-por SQL nem pressupor que uma chave sem texto será traduzida automaticamente.
+- entity: `label.{entity}`;
+- atributo: `label.{entity}.{atributo}`.
 
-## Publicação e validação
+```json
+"labels": {
+  "label.cst_x.ds_name": {
+    "key": "label.cst_x.ds_name",
+    "text": "Nome",
+    "translations": { "pt": "Nome", "en": "Name", "es": "Nombre", "fr": "Nom" },
+    "pending": true
+  }
+}
+```
+
+- **Download:** `GET /api/vs-code/entities/{entityName}/labels` lê
+  `CORE_LABEL` somente para `label.{entity}` e `label.{entity}.{atributo}` dos
+  atributos existentes no cache (labels de forms com o mesmo prefixo ficam de
+  fora), devolvendo
+  `key`, `text` (`DS_DESCRIPTION`) e `translations` (`TX_TRANSLATIONS`). A
+  extensão grava esse conteúdo no JSON com `pending: false`. Chaves sem
+  registro recebem a própria chave como texto e `translations: {}`.
+- **Edição:** o editor visual marca `pending: true` quando o texto muda. Ao
+  editar o JSON diretamente, marcar `pending: true` em toda label alterada.
+- **Publicação:** `inpaas.studio.vscode.utils.publishEntity()` grava as labels
+  depois da entity, pelo DAO `inpaas.devstudio.dao.label`, com o `moduleId`
+  recebido em `args.moduleId` (módulo ativo do plugin) ou, na ausência dele, o
+  módulo da entity. São gravadas as labels da entity nova, dos atributos novos
+  (sem `id`) e as marcadas como `pending`. Labels de outras entities nunca são
+  gravadas.
+
+Validação obrigatória, feita antes de chamar `set()`: cada label gravada
+precisa de `text` diferente da chave e de tradução em **todos** os locales de
+`CORE_LANGUAGE` (os mesmos de `GET /api/studio/languages`). Se faltar
+qualquer uma, a publicação é recusada com a lista de chaves e locales
+pendentes e nada é gravado. Não fixar a lista de locales.
+
+O publicador define `title` igual à chave na entity e em todos os atributos
+antes de chamar `inpaas.devstudio.service.entitymanagement.set()`. Assim o
+serviço não regrava a label a partir do `title` com um único idioma — o que
+apagaria as demais traduções — e as labels passam a vir exclusivamente do
+objeto `labels`.
+
+`CORE_LABEL` é global. Ao criar uma label para uma chave que já existe, mostrar
+o texto atual ao usuário e confirmar que representa o mesmo conceito. Não
+criar labels por SQL.
+
+## Confirmação antes de publicar
+
+Antes de qualquer publicação, apresentar ao usuário, na própria conversa:
+
+- **entity nova:** a estrutura completa — nome, módulo (id, key e title),
+  PK, cada atributo com tipo, tamanho/escala, obrigatoriedade, default,
+  domínio e audit, FKs, índices e as labels com todas as traduções;
+- **entity existente:** somente o diff em relação ao modelo baixado —
+  atributos incluídos, alterados ou removidos, mudanças em coleções enviadas
+  (`references`, `indexes`, `queries`, `triggers`) e labels novas ou
+  alteradas. Destacar qualquer remoção, pois a coleção enviada substitui a
+  atual.
+
+Publicar somente depois de uma confirmação explícita do usuário para aquele
+conteúdo. Uma confirmação anterior não vale para uma versão alterada do
+modelo.
+
+## Publicação, refresh e validação
 
 O payload de publicação é:
 
 ```json
-{ "model": { "name": "...", "module": 0, "attributes": [] } }
+{ "model": { "name": "...", "module": 0, "attributes": [], "labels": {} }, "moduleId": 0 }
 ```
 
-Após uma resposta de sucesso, baixar a entity e conferir:
+`moduleId` é o `id` do módulo ativo, usado nas labels. A resposta é
+`{ id, message, created, labels, refreshRequired }`, em que `labels` lista as
+chaves gravadas.
 
-- PK e tipos físicos dos atributos;
-- FK em `references` e no atributo `ID_PERSON`;
-- tamanho e obrigatoriedade dos textos;
-- módulo da entity e dos atributos;
-- labels criadas ou atualizadas.
+Sequência após a confirmação:
+
+1. `POST /api/vs-code/entities/publish` com o modelo — publica a entity e
+   grava as labels;
+2. refresh do ambiente em uma requisição separada: `POST /api/instance/refresh`
+   (`InstanceConfigAPI`, que chama `InstanceContext.refreshEnvironment()`).
+   O `installEntityPackage` já chama esse método, mas dentro da transação da
+   publicação; os metadados de entity ficam em cache e a plataforma precisa
+   relê-los depois do commit;
+3. baixar novamente a entity (`inPaaS: Download Entity`) e conferir:
+   - PK e tipos físicos dos atributos;
+   - FKs em `references` e nos atributos correspondentes;
+   - tamanho e obrigatoriedade dos textos;
+   - módulo da entity e dos atributos;
+   - labels e traduções de cada chave, e sua associação ao módulo.
 
 Em caso de falha, capturar o stack trace antes de tentar variações do modelo.
 Identificar a camada que falhou — adaptador VS Code, service de entity ou

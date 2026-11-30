@@ -153,6 +153,10 @@ pelo Studio e exige módulo ativo selecionado:
 
 Os flags estão em `types`: `view`, `insert`, `update`, `delete` e `execute`.
 O editor local não vincula forms relacionados neste fluxo: envia `forms: []`.
+⚠ No `PUT`, `forms` é autoritativo e `[]` **desvincula todos os forms** da
+permissão; enquanto o editor não omitir `forms` na atualização, editar uma
+permissão por ele remove a proteção dos forms. Modelo, semântica e API
+completos em [`permissions.md`](permissions.md).
 
 ### Menus
 
@@ -210,17 +214,21 @@ aplique o modelo completo.
 
 #### Publicação manual
 
-Salvar `.entity.json` nunca publica a entity. A IA pode editar o artefato
-local, mas não pode disparar publicação, alterar schema, gravar labels ou
-vincular form relacionado.
+Salvar `.entity.json` nunca publica a entity. Não há publicação automática.
+A IA pode editar o artefato local, mas só publica — alterando schema, labels
+ou vínculos — depois de apresentar o conteúdo ao usuário e receber sua
+confirmação explícita.
 
-O botão **Publicar** do editor chama `POST /api/vs-code/entities/publish` de
-forma explícita. O endpoint encaminha o payload normalizado ao serviço nativo
-`require('inpaas.devstudio.service.entitymanagement').setEntity(entity)`, o
-mesmo fluxo usado pelo Studio. Portanto, regras de metadados, labels,
-`OBJETOBD`, `CAMPOBD` e DDL pertencem à plataforma e usam sua própria credencial
-de banco. As labels seguem no payload. Não há publicação automática; o mesmo
-endpoint será reutilizado pelo futuro comando do Explorer.
+O botão **Publicar** do editor e o comando `inPaaS: Publish Entity` do
+Explorer chamam `POST /api/vs-code/entities/publish`. O backend Nashorn
+(`inpaas.studio.vscode.utils.publishEntity()`) converte o JSON local para o
+contrato da plataforma e o encaminha a
+`inpaas.devstudio.service.entitymanagement.set()`, que chama
+`inpaas.core.entity.admin.setEntity()`, o mesmo fluxo usado pelo Studio.
+Portanto, regras de metadados, `OBJETOBD`, `CAMPOBD` e DDL pertencem à
+plataforma e usam sua própria credencial de banco. Labels com traduções,
+refresh do ambiente e validação seguem
+[`entity-management.md`](entity-management.md).
 
 #### Convenções para atributos
 
@@ -228,7 +236,7 @@ endpoint será reutilizado pelo futuro comando do Explorer.
   usam o nome físico `DS_INTEGRATIONCODE`, com alias `integrationcode`.
 - Valores textuais são modelados como `VARCHAR`, com nome físico iniciado por
   `DS_` e alias sem o prefixo, em minúsculas. Exemplo:
-  `<attribute alias="nickname" audit="true" name="DS_NICKNAME" required="false" searchable="false" size="100" type="VARCHAR"/>`.
+  `{ "name": "DS_NICKNAME", "alias": "nickname", "type": "String", "size": 100, "required": false, "searchable": false, "audit": true }`.
 - Ao complementar uma entidade, preservar a chave primária e os metadados já
   existentes e seguir atributos equivalentes do próprio projeto para definir
   alias, tamanho, obrigatoriedade, auditoria e pesquisa.
@@ -303,11 +311,11 @@ A extensão compartilhada oferece:
   por projeto e ambiente. A lista vem de `GET /api/studio/apps` pelo proxy local; os
   fluxos dependentes de módulo devem reutilizar esse contexto, em vez de pedir
   o módulo novamente;
-- criação de Form v1 pelo comando `inPaaS: Novo Form v1`. O comando exige
+- criação de Form v1 pelo comando `inPaaS: New Form`. O comando exige
   módulo ativo, sugere a chave `{module.key}.forms.`, solicita o nome e chama
   `POST /api/studio/modules/{moduleId}/forms` com o `id` selecionado antes de
   baixar os fragmentos para edição local;
-- criação de Source pelo comando `inPaaS: Novo Source`, na view `Sources`.
+- criação de Source pelo comando `inPaaS: New Source`, na view `Sources`.
   O comando exige módulo ativo, seleciona o tipo, sugere a chave
   `{module.key}.` e o nome conforme o template do Studio — último segmento
   para REST Service; PascalCase sem pontos para os demais tipos — antes de
@@ -317,8 +325,8 @@ A extensão compartilhada oferece:
 - publicação automática coordenada pelo servidor local;
 - editor e executor SQL paginado;
 - autocomplete de tabelas e colunas.
-- view `Entity`, exibida após `Sources`, com a ação `Download`, que reutiliza o download de entity existente;
-- editor visual local de entity, aberto sobre um arquivo `.entity.json` pelo comando `inPaaS: Open Editor` ou menu do Explorer. Ele abre o form `inpaas.devstudio.entity-vs-code.main` no Webview e troca o modelo JSON por `postMessage`; não existe publicação automática nem manual de entities nesse fluxo;
+- view `Entity`, exibida após `Sources`, com as ações `inPaaS: Download Entity` e `inPaaS: New Entity`;
+- editor visual local de entity, aberto sobre um arquivo `.entity.json` pelo comando `inPaaS: Open Entity Editor` ou menu do Explorer. Ele abre o form `inpaas.devstudio.entity-vs-code.main` no Webview e troca o modelo JSON por `postMessage`. Salvar grava apenas o JSON local; publicar é sempre manual, pelo botão **Publicar** ou por `inPaaS: Publish Entity`, conforme [`entity-management.md`](entity-management.md);
 - view `Database`, exibida após `Entity`, com a ação `New Query`, que reutiliza o editor SQL existente;
 - view `Studio`, exibida após `Database`, com a ação `Open` que abre o form do Studio pela URL do proxy local configurada no workspace.
 

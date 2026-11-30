@@ -151,7 +151,8 @@ normal do form juntamente com o mestre.
 Pré-requisitos:
 
 - a entity filha tem uma FK para a entity mestre;
-- a cardinalidade 1:1 é garantida por índice único na FK da filha;
+- a FK da filha tem índice **não único** (o save insere o novo detalhe antes de
+  excluir o anterior; um índice único quebraria esse fluxo);
 - o form contém fields com `entity` e `entity-field` da filha; e
 - a PK técnica da filha está presente como `HIDDEN` ligado à sua coluna PK.
 
@@ -401,10 +402,10 @@ POST, normalmente uma datatable ou lógica frontend específica.
 Há três fontes com finalidades diferentes:
 
 - autocomplete SQL do plugin: lista tabelas e colunas, mas atualmente descarta metadados ricos;
-- XML de entity baixado pela extensão: contém atributos, tipos, PK, domínios e referências e é a melhor evidência local;
+- modelo JSON de entity (`entities/{entity}.entity.json`) baixado pela extensão: contém atributos, tipos, PK, domínios e referências e é a melhor evidência local;
 - cache de entities da plataforma: `InstanceContext.getInstance().getCache()` expõe o `DatabaseEntity` efetivamente usado pelo runtime.
 
-O comando `inPaaS: Baixar entity` deve ser usado para materializar localmente a
+O comando `inPaaS: Download Entity` deve ser usado para materializar localmente a
 entity alvo antes de editar bindings complexos. Para mestre-detalhe, baixar
 tanto a entity mestre quanto a detalhe.
 
@@ -430,7 +431,7 @@ de leitura de metadados por nome, retornando apenas dados necessários ao design
 ```
 
 Esse método seria uma conveniência para o plugin e não substituiria o cadastro
-de entities. Antes de criá-lo, validar se o XML de entity já cobre o fluxo real
+de entities. Antes de criá-lo, validar se o modelo JSON de entity já cobre o fluxo real
 de trabalho sem custo excessivo.
 
 ## Checklist para alteração assistida

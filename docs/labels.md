@@ -12,7 +12,10 @@ manipular diretamente as tabelas.
 
 Para integração com o VS Code, os sources existentes
 `inpaas.studio.vs-code` e `inpaas.studio.vscode.utils` podem consumir essas
-rotas. Eles não implementam atualmente operações próprias de labels.
+rotas. Para entities, eles leem as labels com traduções
+(`GET /api/vs-code/entities/{entityName}/labels`) e as gravam na publicação da
+entity a partir do JSON local, conforme
+[`entity-management.md`](entity-management.md#labels).
 
 ## Modelo de dados
 
@@ -58,16 +61,15 @@ exemplo existente.
 
 ### Entity JSON e o editor local
 
-O modelo JSON local da entity descreve sua estrutura, mas não deve ser tratado
-como fonte completa dos textos traduzidos da entity e de seus campos. Esses
-textos pertencem ao cadastro global de labels.
+As labels da entity e de seus atributos ficam no objeto `labels` do JSON
+local, com texto-base e traduções. O download as lê de `CORE_LABEL`; a
+publicação da entity as grava, com traduções, vinculadas ao módulo ativo.
+Salvar o JSON não cria nem atualiza labels.
 
-No editor local, usar a estrutura JSON da entity para identificar o campo e
-derivar a chave pela convenção acima. Para exibir textos já existentes,
-consultar `CORE_LABEL` globalmente por `DS_KEY` e usar o texto-base ou a
-tradução do locale atual. Para uma label nova ou alterada, manter a alteração
-pendente no artefato local e publicá-la somente pelo comando manual de
-publicação da entity; salvar o JSON não deve criar ou atualizar labels.
+Entity ou atributo novo, ou label marcada como `pending`, exige texto e
+tradução em todos os idiomas do ambiente; sem isso a entity não é publicada.
+O contrato completo está em
+[`entity-management.md`](entity-management.md#labels).
 
 ## Contexto de módulo no VS Code
 
@@ -122,6 +124,10 @@ Comportamento da gravação:
 4. insere a label ou atualiza integralmente sua descrição e traduções;
 5. cria a associação em `CORE_MODULELABEL` se ela ainda não existir;
 6. solicita a recarga das labels do ambiente.
+
+Na prática, a renderização de forms só passou a traduzir uma label nova depois
+de `POST /api/instance/refresh`: após criar labels pela API, executar o refresh
+antes de conferir a tela.
 
 Esse fluxo foi validado de ponta a ponta pela API: a resposta da consulta
 posterior trouxe o `ID_LABEL`, o texto-base e as traduções gravadas, e a

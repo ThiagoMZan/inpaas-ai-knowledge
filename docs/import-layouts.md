@@ -1,5 +1,9 @@
 # Layouts de importação
 
+A skill `inpaas-import-layouts` (`scripts/layout.js`: `profile`, `map`,
+`simulate`, `get`, `publish`, `strategy`) automatiza a análise do arquivo, o
+mapeamento, a simulação das regras do importador e a publicação.
+
 Este tópico reúne o conhecimento necessário para criar layouts que serão
 consumidos pelo importador já existente da plataforma. A criação do layout e a
 execução da importação são frentes diferentes: automatizar layouts não implica
@@ -75,7 +79,7 @@ serão ignoradas.
 | `delimitedposition` | `NR_DELIMITEDPOSITION` | Existe no modelo, sem uso na execução estudada |
 | `fixedstart` | `NR_FIXEDSTART` | Existe no modelo, sem uso na execução estudada |
 | `fixedend` | `NR_FIXEDEND` | Existe no modelo, sem uso na execução estudada |
-| `action` | `DO_ACTION` | `I`, `U` ou `G`; `G` ignora a coluna |
+| `action` | `DO_ACTION` | `I` só no insert, `U` no insert e no update, `G` ignora a coluna |
 | `description` | `TX_DESCRIPTION` | Descrição exibida no layout |
 | `strategykey` | `DS_STRATEGYKEY` | Existe no campo, mas não é invocado na execução estudada |
 | `sequence` | `NR_SEQUENCE` | Ordem posicional das colunas |
@@ -109,22 +113,31 @@ real completo.
 
 ## Como cada linha é interpretada
 
-- O executor usa sempre `DO_DELIMITER` para separar a linha.
-- Se não houver qualificador, usa `String.split(delimiter)` da engine JavaScript.
-- Com qualificador, usa um parser próprio, limitado a 200 colunas.
-- `D` remove um par de aspas duplas e `S` remove um par de aspas simples.
+- O executor usa sempre `DO_DELIMITER` para separar a linha, com o parser
+  `getCollumns` (versão atual, DELIVERY-35428): percorre caractere a caractere,
+  alterna "dentro do qualificador" a cada aspa (`D` = `"`, `S` = `'`),
+  aplica `trim` em cada campo e **descarta a última coluna quando ela é vazia**.
+  Não há mais limite de 200 colunas.
+- Quebra de linha dentro de campo qualificado não é suportada (leitura linha a
+  linha).
+- Linha com mais colunas que o layout falha (`layoutfields[i]` indefinido);
+  linha vazia é processada como registro vazio.
 - O fluxo relê os bytes da linha como `ISO-8859-1` e os converte para `UTF-8`.
 - Com cabeçalho, a linha de índice zero não é processada.
 - Valores vazios não entram no objeto gravado; em updates, não limpam o campo.
 - Datas usam a máscara do campo ou, na ausência dela, a máscara padrão do
   layout. A máscara é convertida para minúsculas e todo `m` vira `M` para o
   `SimpleDateFormat` Java.
-- Essa normalização impede representar corretamente, na mesma máscara, mês
-  (`M`) e minuto (`m`): após a transformação, ambos se tornam `M`. Não preencher
+- Essa normalização impede representar hora: `mm` (minuto) vira `MM` (mês) e
+  `HH` vira `hh` (relógio de 12 h). Conteúdo além da máscara é ignorado pelo
+  `parse` (a hora é perdida). Datas com hora devem ser convertidas na strategy. Não preencher
   automaticamente a máscara para timestamps ISO como
   `yyyy-MM-dd HH:mm:ss.SSS`; primeiro testar se o DAO do ambiente aceita o valor
   ISO sem conversão ou corrigir o importador com autorização explícita.
-- Em campos `Numeric`, o separador decimal configurado é substituído por `.`.
+- Em campos `Numeric`, o separador decimal configurado é substituído por `.`
+  (separador de milhar não é tratado: `1.234,56` vira `1.234.56`).
+- Em `CRM_PERSON`, os DDDs (`DS_PHONECITYCODE1..3`) são cortados em 3
+  caracteres.
 - `DO_ONLYNUMBERS = 'Y'` remove caracteres não numéricos antes da gravação e
   também antes da análise.
 - Valores textuais maiores que `CAMPOBD.NR_TAMANHO` geram erro de truncamento
@@ -136,12 +149,12 @@ Campos com `DO_ANALYSIS = 'Y'` formam um filtro conjunto na entidade principal.
 O executor consulta apenas a primeira PK encontrada. Se encontrar registro,
 executa update; caso contrário, insert.
 
-No código estudado, `haveRecord` só é definido depois que todas as colunas já
-foram transformadas. Por isso, durante a montagem do objeto, tanto `I` quanto
-`U` são incluídos quando o registro ainda é tratado como novo. Na prática
-observada nesse fluxo, `G` é a distinção segura entre mapear e ignorar; não
-pressupor que `I` e `U` limitem campos exclusivamente a insert ou update sem um
-teste controlado.
+Na versão atual (PO-24784), cada linha monta dois objetos: `to` (insert) recebe
+os campos `I` e `U`; `toUpdate` recebe só os campos `U`. Quando a análise
+encontra o registro, o update grava **apenas `toUpdate`**; senão, insere `to`.
+Portanto: `I` = gravado só na criação; `U` = gravado na criação e na
+atualização; `G` = ignorado. A busca da análise usa o valor original da coluna
+(apenas `onlynumbers` é aplicado).
 
 Sem nenhum campo de análise, o executor sempre insere. Campos de análise devem
 ser escolhidos somente quando formarem uma chave de negócio confiável.
@@ -149,12 +162,19 @@ ser escolhidos somente quando formarem uma chave de negócio confiável.
 ## Estratégia opcional
 
 Se `DATAIMP_LAYOUT.DS_STRATEGYKEY` estiver preenchido e o source puder ser
-carregado, o importador reconhece:
+carregado, o importador reconhece (versão atual):
 
 - `onstart(importacao)` antes das linhas;
-- `onrecord(registro, importacao, numeroDaLinha)` antes de insert/update;
+- `onbeforevalidation(columns, layoutfields, entityname)` antes da montagem;
+  pode devolver um novo array de colunas (mesma ordem do layout);
+- `onrecord(to, importacao, numeroDaLinha, toUpdate, haveRecord)` antes de
+  insert/update — ao alterar um campo `U`, alterar também `toUpdate`;
+- `afterset(to)` após a gravação da linha;
 - `onerror(erroDoLog, importacao)` quando uma linha falha;
 - `onfinish(logDaImportacao)` após o arquivo.
+
+Cada hook é opcional (o importador testa a existência), mas exportar todos
+facilita a manutenção.
 
 Falhas nos hooks `onstart`, `onerror` e `onfinish` são registradas em log e não
 são relançadas pelo chamador. `onrecord` executa dentro do `try` da linha e sua
@@ -239,10 +259,10 @@ por exemplo:
 - validação ou preparação do registro antes do insert/update;
 - ações necessárias no início, erro ou fim da carga.
 
-Quando a estratégia for necessária, não criar o source implicitamente. Explicar
-os tratamentos que ficarão nela e pedir ao usuário que crie previamente o
-source no Studio e informe sua chave. Depois, baixar o source, implementar os
-quatro hooks e vincular a chave em `DATAIMP_LAYOUT.DS_STRATEGYKEY`. Não executar
+Quando a estratégia for necessária, explicar os tratamentos que ficarão nela.
+Com o pedido do usuário, criar o source (Business Delegate) no módulo ativo do
+plugin — skill `inpaas-import-layouts`, `layout.js strategy --create` —,
+implementar os hooks e vincular a chave em `DATAIMP_LAYOUT.DS_STRATEGYKEY`. Não executar
 a importação até confirmar que o layout aponta para a estratégia publicada.
 
 ## Logs e limites observados

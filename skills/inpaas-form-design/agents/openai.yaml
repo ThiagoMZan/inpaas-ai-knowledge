@@ -1,0 +1,3 @@
+interface:
+  display_name: "inPaaS Form Design"
+  short_description: "Validate, diff and generate inPaaS form design XML"

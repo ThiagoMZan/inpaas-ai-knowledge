@@ -1,0 +1,3 @@
+interface:
+  display_name: "inPaaS Import Layouts"
+  short_description: "Profile, map, simulate and publish inPaaS import layouts"

@@ -1,0 +1,3 @@
+interface:
+  display_name: "inPaaS Permissions"
+  short_description: "Inspect, create, link and grant inPaaS permissions"

@@ -119,11 +119,55 @@ contrato preferencial para inserir ou substituir fields.
 
 ## Plugins compartilháveis atuais
 
+As libs `plusoftcrm.libs.main.forms.*` são forms (somente JS/CSS) injetados na
+página pelo storage `libs.forms`: o pattern registra as suas e o source de
+negócio da strategy acrescenta outras no topo do módulo com
+`src.storage().addFormLib('plusoftcrm.libs.main.forms.dt')`; o `afterRender` de
+`plusoftcrm.libs.pattern.strategy` gera um `<script>` para cada uma. Usar esse
+mecanismo em vez de `$.getScript`. Em abertura por modal/ajax a lib de strategy
+não injeta `libs.forms`; nesse caso as libs precisam já estar na página.
+
+Mais usadas (lista completa: forms com chave `plusoftcrm.libs.main.forms.%`):
+
+| Lib | Uso |
+| --- | --- |
+| `omni` | `$.fn.omni(...)`: `block`/`unblock`, `getValue`/`setValue`, `loadOptions`, `save`, `getData` |
+| `dt` | **DataTable padrão** (`$(container).dt(opts)`) — usar sempre para grids |
+| `blockui` | `$.blockUI()`/`$.unblockUI()` (dependência da `dt`) |
+| `datatable-data-render-datetime` | `$.fn.dataTable.render.moment(from, to)` |
+| `dynaform`, `dynaformajax` | extensões de `dynaform`; `DynaAjaxRoute` para interceptar saves |
+| `select2`, `daterangepicker`, `duallistbox`, `sweetalert2`, `formcache`, `formlist`, `bindings`, `inputfinder`, `beforeclick` | componentes específicos |
+
+O pattern de Pessoa já registra `dynaform`, `omni` e `select2`; para uma grid
+`dt` em strategy de Pessoa, registrar `blockui`, `datatable-data-render-datetime`
+e `dt`. O pattern genérico `plusoftcrm.libs.main.pattern.crud` registra o
+conjunto completo de CRUD.
+
 ### `plusoftcrm.libs.main.forms.dt`
 
-Quando esse form estiver injetado, `$(container).dt(options)` cria uma tabela
-com DataTables e integração server-side. O contrato mais útil para strategies
-é:
+**Toda grid usa `dt`**: ela já entrega server-side, bloqueio, idioma, botões de
+ação, exportação, estado e child rows. Quando injetada, `$(container).dt(options)`
+cria a tabela (a DataTables do core já está na página). Detalhes:
+
+- dependências: `blockui` (`$.blockUI` em cada request) e
+  `window.omni.language.value` (idioma; definido por
+  `plusoftcrm.utils.form.api.localization` — garantir um padrão
+  `{ lang: 'pt-', value: 'Portuguese-Brasil' }` quando não existir);
+- `ajax.url` padrão é `LibsUtilsCRUD/findRows` (CRUD genérico da entidade do
+  form); para dados próprios, apontar para um método via
+  [`/api/eai-services`](eai-services.md);
+- os parâmetros do DataTables (`draw`, `start`, `length`, `order[0][column]`,
+  `order[0][dir]`, `columns[i][data]`) chegam ao método junto com os filtros;
+  o método devolve `{ draw, recordsTotal, recordsFiltered, data }` —
+  `src.knex(...)...orderBy().offset(start).fetchNext(length).withDataTable().find()`
+  monta tudo exceto `draw`; validar a coluna de ordenação contra uma lista
+  permitida;
+- `data.row_id` vira o atributo `row-id` da linha (use-o nos botões de ação);
+- botões de editar/remover dependem de `data-permission-update/delete` do form;
+  em grids de consulta, desligar com `showEditButton: false` e
+  `showRemoveButton: false`.
+
+O contrato mais útil para strategies é:
 
 - `ajax.url` aponta para o serviço de listagem;
 - `filters()` retorna os filtros atuais do form a cada busca;
@@ -148,6 +192,10 @@ Quando a listagem usa um source de serviço já cadastrado, a URL segue:
 ```text
 /api/eai-services/{source-key}/{method-name}
 ```
+
+`{source-key}` com ponto é a chave do source; sem ponto, o nome
+(`DS_PATTERNNAME`). Contrato completo, segurança e erros em
+[`eai-services.md`](eai-services.md).
 
 Passar filtros de contexto por `onAjaxData`, mantendo a leitura do campo atual
 a cada requisição:
