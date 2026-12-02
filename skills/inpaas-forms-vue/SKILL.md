@@ -72,7 +72,15 @@ draw only the content area, never a sidebar or top bar.
    `forms-vue/{key}/One{Name}.vue`, run `scripts/check-sfc.js`, publish, add the
    alias, document it in `components.md` and in the gallery.
 3. New screen: copy the gallery host (HTML/CSS/JS), keep its `<head>`, replace the
-   body content, create the trampoline form and ask for the menu entry.
+   body content, create the trampoline form and the menu entry. Screen-specific
+   SFCs get aliases added in the host (`aliases['survey-builder'] = '/api/vue/render/sfc/…'`)
+   before `createOptions`, not in the shared `vue-aliases.mjs`; load them with
+   `loader.loadModule(loaderOptions.pathResolve({ refPath: location.href, relPath: name }), loaderOptions)`
+   and register with `app.component`. The host can load `vue-http` the same way.
+   Menu entry (same as `?m=dashboard`): `POST /api/studio/modules/{id}/menu` with
+   `{ id: null, key, module, parent: null, label, name: label, icon, type: 'S', sequence,
+   formType: 'L', form: null, link: '/forms/{trampolineKey}', policyId: null }` —
+   `name` is required; the page opens at `/?m={key}`.
 4. Verify: `GET /api/vue/render/sfc/{key}` returns the SFC; open the host and check
    the console. `/app/js` is not proxied by the kit server — test through the
    platform URL or a local proxy that adds the same Basic auth.

@@ -31,7 +31,11 @@ Leia integralmente os documentos aplicáveis em `docs/`:
 - `eai-services.md` para expor métodos de sources de backend ao frontend
   (`/api/eai-services/{source}/{método}`);
 - `permissions.md` para permissões (`CORE_PERMISSION`, concessões por grupo,
-  proteção de forms e menus, verificação em sources e frontend).
+  proteção de forms e menus, verificação em sources e frontend);
+- `report-catalogs.md` para catálogos do Report Builder (tabelas e campos de
+  catálogo, publicação, catálogos espec e packer deployer).
+- `project-tracking.md` para versionamento do projeto com git, registro de
+  alterações (commits) e testes com Playwright (MCP e specs).
 
 Leia também o `AGENTS.md` do projeto em que o trabalho será realizado. As
 regras do projeto complementam esta base, sem repetir regras reutilizáveis.
@@ -58,6 +62,12 @@ atualiza as skills.
 - `inpaas-import-layouts`: análise de arquivos, mapeamento, simulação do
   importador, publicação de layouts e strategy de importação, com o CLI
   `scripts/layout.js`.
+- `inpaas-report-catalogs`: catálogos do Report Builder (adicionar tabelas e
+  campos, cópia espec, validação, diff e publicação), com o CLI
+  `scripts/catalog.js`.
+- `inpaas-project-tracking`: versionamento do projeto com git e testes com
+  Playwright (setup, MCP com sessão salva, specs, status por recurso e
+  rascunho de commit), com o CLI `scripts/project.js`.
 - `shared/`: utilitários comuns às skills (ex.: `active-module.js`, que lê o
   módulo selecionado no plugin).
 

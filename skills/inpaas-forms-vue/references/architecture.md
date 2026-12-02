@@ -84,6 +84,11 @@ Imports go to `/* @vue-imports */` or before `export default`; mixins go to
    `OneUI.withVersion(aliases, v)` adds `?_v=` to `/app/js` alias URLs (gallery host
    is the model). A static `import … from '/app/js/…'` inside a module still hits the
    cache; that is why the host passes the fresh aliases to `createOptions` and `loadOneUI`.
+   `createOptions().getFile` returns `type` from the URL pathname (2026-12-02):
+   without it vue3-sfc-loader reads the extension as `.mjs?_v=…` and cannot load
+   versioned `.mjs` modules (e.g. `vue-http` through the loader).
+   A local test proxy must forward the request body and `Content-Type`; otherwise
+   `/api/eai-services` receives empty parameters.
 8. **Renderer has no cache:** each SFC costs one Nashorn call, `CORE_PATTERN` queries and a
    Jsoup parse. `one-ui.mjs` loads components in parallel.
 9. **Standard `/forms/{key}`** blanks `{{ }}` (Handlebars) — that is why the

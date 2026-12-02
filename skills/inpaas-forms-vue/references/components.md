@@ -7,6 +7,10 @@ Visual source: `onecrm-theme.css` ("Identidade Visual", measured on onecrm-dev
 2026-10-26), copied from `one-laboratorio/telas/` into form
 `vue.js.main.forms.one-theme`, plus section 8 (classes for the Vue components:
 popover, combo, dialog, toast, empty, checkbox, grid, counters, table states).
+Deliberate deviation from onecrm-dev (2026-12-02): `--one-text-sm` (interface
+text: buttons, fields, tabs, table, alerts) is 13px instead of 14px, and the
+`.one-app`/`.one-body` base uses it (13px / 20px) instead of 16px. Titles,
+indicators and control heights are unchanged.
 Icons: `one-laboratorio/telas/icons.js` → form `vue.js.main.forms.one-icons`
 (`window.OneIcons`; names such as `adicionar`, `editar`, `remover`, `buscar`,
 `fechar`, `confirmar`, `mais_opcoes`, `seta_*`, `sucesso`, `aviso`, `erro`,

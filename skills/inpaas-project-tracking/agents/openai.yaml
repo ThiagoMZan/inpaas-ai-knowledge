@@ -1,0 +1,3 @@
+interface:
+  display_name: "inPaaS Project Tracking"
+  short_description: "Version an inPaaS project with git and test it with Playwright"

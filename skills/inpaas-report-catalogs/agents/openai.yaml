@@ -1,0 +1,3 @@
+interface:
+  display_name: "inPaaS Report Builder Catalogs"
+  short_description: "Add tables and fields to Report Builder catalogs, validate and publish"

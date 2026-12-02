@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Skill `inpaas-project-tracking` e doc `project-tracking.md`: cada projeto
+  vira um repositório git (`.gitignore` de credenciais e sessão,
+  `.gitattributes` `* -text` para o git não reescrever bytes e disparar
+  publicação), Playwright MCP por projeto (`.mcp.json` com a sessão de
+  `tests/.auth/user.json`), `@playwright/test` com login pelas credenciais do
+  `start-local`, fluxo de verificação e teste por alteração, e commit somente
+  quando o usuário pedir, com a alteração e os testes juntos. CLI
+  `scripts/project.js` (init, check, status, summary, auth).
+- Skill `inpaas-report-catalogs` e doc `report-catalogs.md`: modelo dos
+  catálogos do Report Builder, funcionamento do upload (exclui e reinsere
+  aliases/campos) e da execução (campos resolvidos só pela key), convenções,
+  catálogos espec com packer deployer, e CLI `scripts/catalog.js` (pull, tree,
+  entity, add-table, add-fields, edit-field, remove, copy, validate, diff,
+  labels, views, publish com backup e conferência).
 - Base de conhecimento separada do `inpaas-dev-kit` para manutenção
   colaborativa.
 - Documentado o padrão de modal declarativo em Form Design e o binding de
